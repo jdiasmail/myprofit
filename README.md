@@ -1,6 +1,6 @@
 # Vértice — gestão patrimonial pessoal
 
-Aplicação local para reconstruir posições, resultados e exposição direta e indireta. Não envia ordens, não movimenta recursos e não substitui apuração fiscal. A primeira tela é uma demonstração de leitura com ativos fictícios sorteados de diferentes classes. **Criar uma conta abre uma carteira vazia**, sem copiar a demonstração.
+Aplicação local para reconstruir posições, resultados e exposição direta e indireta. Não envia ordens, não movimenta recursos e não substitui apuração fiscal. A primeira tela é uma demonstração com três carteiras fictícias: Brasil (ETF de Ibovespa, ação e FII), Global e Diversificada. É possível selecionar ou sortear outra carteira e alternar entre USD e BRL. **Criar uma conta abre uma carteira vazia**, sem copiar a demonstração.
 
 ## Iniciar
 

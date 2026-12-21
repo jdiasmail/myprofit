@@ -1,5 +1,5 @@
 export { report } from './accounting.ts'
-export { demo, demoVariantCount } from './demo.ts'
+export { type DemoPortfolio, demo, demoPortfolios } from './demo.ts'
 export * from './evolution.ts'
 export { cashValueError, executedFx, withCashUnits } from './exchange-values.ts'
 export * from './exchanges.ts'

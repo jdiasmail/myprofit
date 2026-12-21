@@ -724,9 +724,7 @@ export function Dashboard() {
   return (
     <>
       {demo && (
-        <p className="hint">
-          Ativos sorteados, operações e preços fictícios. Nada é salvo na sua conta.
-        </p>
+        <p className="hint">Ativos, operações, preços e câmbio fictícios. Nada é salvo na sua conta.</p>
       )}
       <div className="stats portfolioStats">
         <Stat

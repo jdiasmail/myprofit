@@ -33,10 +33,10 @@ describe('Apresentação da referência', () => {
     const html = render(<Dashboard />)
     for (const text of [
       'DEMO-AC1',
-      'DEMO-ETF1',
-      'DEMO-CR1',
-      '4.669,50',
-      'preços fictícios',
+      'ETF simulado de Ibovespa',
+      'DEMO-FII',
+      '1.274,60',
+      'preços e câmbio fictícios',
       'Distribuição',
     ])
       expect(html).toContain(text)

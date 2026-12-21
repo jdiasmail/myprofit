@@ -1,5 +1,6 @@
 'use client'
 
+import { type DemoPortfolio, demoPortfolios } from '@carteira/domain'
 import type { Base, State } from '@carteira/domain/types'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -56,9 +57,12 @@ function Brand() {
     </a>
   )
 }
+const demoIds = Object.keys(demoPortfolios) as DemoPortfolio[]
+
 function Workspace() {
   const client = useQueryClient()
   const [base, setBase] = useState<Base>('USD')
+  const [portfolio, setPortfolio] = useState<DemoPortfolio>('brasil')
   const [route, setRoute] = useState('inicio')
   const [light, setLight] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -67,14 +71,14 @@ function Workspace() {
   const [action, setAction] = useState<Action>()
   const [notice, setNotice] = useState('')
   const { data, error, refetch } = useQuery({
-    queryKey: ['state', base],
+    queryKey: ['state', base, portfolio],
     queryFn: async () => {
       try {
         return { state: await request<State>(`state?base=${base}`), demo: false }
       } catch (e) {
         if ((e as { status?: number }).status !== 401) throw e
       }
-      return { state: await request<State>('demo?base=USD'), demo: true }
+      return { state: await request<State>(`demo?base=${base}&portfolio=${portfolio}`), demo: true }
     },
     retry: false,
     gcTime: 0,
@@ -245,12 +249,7 @@ function Workspace() {
                     <button
                       key={currency}
                       type="button"
-                      title={
-                        currency === 'BRL' && demo
-                          ? 'A referência não informa o câmbio histórico'
-                          : currency
-                      }
-                      disabled={demo && currency === 'BRL'}
+                      title={currency}
                       aria-pressed={state.report.base === currency}
                       onClick={() => setBase(currency)}
                     >
@@ -299,6 +298,36 @@ function Workspace() {
             </div>
           </header>
           <main>
+            {demo && (
+              <div className="actions demoPicker">
+                <label htmlFor="demo-portfolio">Carteira de exemplo</label>
+                <select
+                  id="demo-portfolio"
+                  value={portfolio}
+                  onChange={(event) => {
+                    setPortfolio(event.target.value as DemoPortfolio)
+                    go('inicio')
+                  }}
+                >
+                  {demoIds.map((id) => (
+                    <option key={id} value={id}>
+                      {demoPortfolios[id]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => {
+                    const alternatives = demoIds.filter((id) => id !== portfolio)
+                    setPortfolio(alternatives[Math.floor(Math.random() * alternatives.length)])
+                    go('inicio')
+                  }}
+                >
+                  Sortear outra
+                </button>
+              </div>
+            )}
             {key !== 'ativo' && key !== 'ir' && (
               <div className="titleBar">
                 <h1>{current?.label ?? 'Visão geral'}</h1>

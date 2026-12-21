@@ -398,6 +398,13 @@ footer,
   justify-content: space-between;
   gap: 10px;
 }
+.demoPicker {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.demoPicker select {
+  max-width: 100%;
+}
 .titleBar {
   margin-bottom: 5px;
 }
@@ -1112,11 +1119,6 @@ details .formGrid {
   .right .switch button:disabled {
     display: none;
   }
-}
-.simulatedAverage {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--muted);
 }
 .equivalence {
   border-top: 1px solid var(--border);

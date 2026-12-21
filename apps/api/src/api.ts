@@ -2,8 +2,9 @@ import {
   accountSchema,
   asOf,
   assetSchema,
+  type DemoPortfolio,
   demo,
-  demoVariantCount,
+  demoPortfolios,
   eventSchema,
   holdingSchema,
   priceSchema,
@@ -42,6 +43,8 @@ const querySchema = z.object({
     .default('0'),
   through: z.iso.datetime({ offset: true }).optional(),
 })
+const demoIds = Object.keys(demoPortfolios) as DemoPortfolio[]
+const demoQuery = querySchema.pick({ base: true }).extend({ portfolio: z.enum(demoIds).optional() })
 const eventRequestSchema = eventSchema.safeExtend(fxOptions)
 const priceRequestSchema = priceSchema.extend({
   ...fxOptions,
@@ -92,6 +95,7 @@ const endpoints: Record<string, z.ZodType | undefined> = {
 }
 
 const queryFields: Record<string, z.ZodObject> = {
+  demo: demoQuery,
   tax: taxQuery,
   evolution: evolutionQuery,
   catalog: catalogSearchSchema,
@@ -154,7 +158,7 @@ function openApiDocument() {
               },
             }
           : {}),
-        ...(['state', 'demo', 'reconciliation'].includes(name)
+        ...(['state', 'reconciliation'].includes(name)
           ? {
               parameters: [
                 {
@@ -298,9 +302,9 @@ export async function createApi(
   })
   api.get('/api/openapi.json', async () => openApiDocument())
   api.get('/api/demo', async (req, reply) => {
-    const { base } = querySchema.parse(req.query)
+    const { base, portfolio } = demoQuery.parse(req.query)
     reply.header('Cache-Control', 'no-store')
-    return demo(base, Math.floor(Math.random() * demoVariantCount))
+    return demo(base, portfolio ?? demoIds[Math.floor(Math.random() * demoIds.length)])
   })
   api.get('/api/state', async (req) => {
     const { base, riskFree, through } = querySchema.parse(req.query)
