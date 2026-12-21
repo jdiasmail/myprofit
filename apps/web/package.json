@@ -1,0 +1,29 @@
+{
+  "name": "@carteira/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@carteira/domain": "workspace:*",
+    "decimal.js": "^10.6.0",
+    "next": "^16.1.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "lucide-react": "^0.562.0",
+    "recharts": "^3.6.0",
+    "@tanstack/react-query": "^5",
+    "@tanstack/react-table": "^8",
+    "@fontsource-variable/inter": "^5",
+    "tailwindcss": "^4",
+    "@tailwindcss/postcss": "^4"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19"
+  }
+}

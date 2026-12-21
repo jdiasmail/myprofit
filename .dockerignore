@@ -1,0 +1,9 @@
+.git
+**/.data
+**/node_modules
+**/.next
+**/coverage
+**/*.tsbuildinfo
+.env*
+*.dump
+backups

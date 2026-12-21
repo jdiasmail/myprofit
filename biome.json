@@ -1,0 +1,16 @@
+{
+  "files": {
+    "includes": [
+      "**",
+      "!!**/.next",
+      "!!**/.data",
+      "!!**/node_modules",
+      "!!**/next-env.d.ts",
+      "!!**/dist"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 105 },
+  "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" } },
+  "linter": { "rules": { "preset": "recommended" } },
+  "css": { "parser": { "tailwindDirectives": true } }
+}

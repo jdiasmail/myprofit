@@ -1,0 +1,25 @@
+name: vertice-tests
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: vertice
+      POSTGRES_DB: vertice_test
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Gere o .env local}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vertice -d vertice_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  tests:
+    build:
+      context: .
+      target: api
+    environment:
+      TEST_DATABASE_URL: postgres://vertice:${POSTGRES_PASSWORD}@postgres:5432/vertice_test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["node", "../../node_modules/vitest/vitest.mjs", "run", "test", "--no-cache"]

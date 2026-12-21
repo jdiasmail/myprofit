@@ -1,0 +1,8 @@
+# 011 — Preços de ações, ETFs e ADRs dos EUA
+
+**Status:** aceita. Amplia a cobertura da [ADR 009](./009-cotacoes-automaticas.md).
+
+- As referências fixas do [catálogo](./006-catalogo.md) incluem SLV (NYSE Arca), CRCL (NYSE), COIN e IPGP (Nasdaq), além de IBIT. Os símbolos e bolsas foram conferidos nos diretórios [Nasdaq](https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt) e [outras bolsas](https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt) de 18/12/2026. Ficar fora dos 200 não remove essas referências nem desloca outro instrumento do ranking.
+- Consultar o serviço público Spark do Yahoo Finance em lotes de até 20 símbolos do catálogo ativo, ao iniciar e a cada 30 minutos, independentemente da CoinGecko. Não enviar dados da carteira. Usar apenas o preço e o instante do pregão regular em USD, com símbolo, bolsa e tipo compatíveis. Não usar NAV, preço ajustado nem negócios fora do pregão. A cotação pode ter atraso; se faltar, for inválida ou mais antiga, preservar o cache.
+- O preço em USD fica no cache global. Na leitura, calcular BRL usando a [PTAX](./004-ptax.md) em cache, no lado configurado, com política de fechamento anterior e limite de 14 dias. Não usar boletins posteriores à cotação. A referência acompanha o preço convertido. Sem ela, não inventar valor em BRL. A avaliação não altera eventos, custos, câmbio histórico ou resultado realizado.
+- Avisar após mais de duas horas na janela 09:30–16:00 de segunda a sexta em Nova York. Noites e fins de semana não contam. A janela considera o horário de verão; não há calendário específico de feriados ou pregões encurtados, que podem gerar aviso de defasagem.

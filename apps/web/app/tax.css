@@ -1,0 +1,334 @@
+.taxTrigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 13px;
+  width: 100%;
+  border-radius: 8px;
+  margin: 3px 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  min-height: 42px;
+}
+.taxTrigger:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#taxNav {
+  position: fixed;
+  inset: auto auto 4vh calc(var(--sidebar) - 12px);
+  background: var(--panel);
+  color: var(--text);
+  width: min(318px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 14px 42px #0004;
+}
+#taxNav strong {
+  display: block;
+  color: var(--mint);
+  padding: 10px 8px;
+  font-size: 13px;
+}
+#taxNav a {
+  margin: 0;
+  padding: 10px 8px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+#taxNav a[aria-current] {
+  color: var(--mint);
+}
+.taxPage,
+.taxForm fieldset:where(:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.taxPage,
+.taxForm {
+  overflow-wrap: anywhere;
+}
+.taxPage .titleBar {
+  margin-bottom: 0;
+}
+.taxEyebrow {
+  color: var(--mint);
+  display: block;
+  font-weight: 550;
+  margin-bottom: 5px;
+}
+.taxFilters label {
+  color: var(--muted);
+  font-size: 12px;
+  flex: 1;
+  min-width: 135px;
+}
+.taxFilters select {
+  background: var(--panel);
+}
+.taxPage .actions,
+.taxForm .actions,
+.taxPage .link {
+  gap: 7px;
+}
+.taxPage .link,
+.taxPage .hint {
+  font-size: 13px;
+}
+:where(.taxPage) .heading > p {
+  flex: 1 1 320px;
+}
+.taxPage .heading > div {
+  min-width: 0;
+}
+.taxStatus {
+  border-left: 3px solid var(--mint);
+}
+.taxStatus details,
+.taxForm details {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+  padding-top: 14px;
+  font-size: 13px;
+}
+.taxHistory summary,
+.taxHistory button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.taxHistory button,
+.taxReview p,
+.taxForm :where(details) p,
+.taxForm details > .btn,
+.taxForm :where(details) > label,
+.taxForm > label,
+:where(.taxForm) .taxAccount {
+  margin-top: 12px;
+}
+.taxReview {
+  max-height: 44vh;
+  overflow: auto;
+  padding: 0 10px 14px;
+  font-size: 13px;
+}
+.taxForm fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.taxForm fieldset > details {
+  margin: 0;
+}
+.taxAccount {
+  display: grid;
+  grid-template-columns: 1fr minmax(135px, 1fr) 90px;
+  align-items: center;
+  gap: 12px;
+}
+.taxForm .check {
+  gap: 10px;
+}
+.taxForm input[type="checkbox"] {
+  flex: none;
+}
+.taxIssues {
+  font-size: 12.5px;
+  margin-top: 9px;
+  white-space: normal;
+  min-width: 150px;
+}
+.taxIssues li + li {
+  margin-top: 5px;
+}
+.taxPage .card > h2:first-child {
+  margin-bottom: 13px;
+}
+.taxItem,
+.taxField {
+  border-top: 1px solid var(--border);
+}
+.taxItem > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.taxItem > summary::before {
+  content: "›";
+  font-size: 18px;
+  color: var(--mint);
+  transition: transform 0.15s;
+}
+.taxItem[open] > summary::before {
+  transform: rotate(90deg);
+}
+.taxItem > summary span:last-child {
+  margin-left: auto;
+  text-align: right;
+}
+.taxItem > summary:hover {
+  color: var(--mint);
+}
+.taxDetail {
+  padding: 12px 16px;
+  background: var(--bg);
+  border-radius: 9px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.taxPage small {
+  display: block;
+  font-weight: 400;
+}
+.taxField {
+  padding: 14px 0;
+  font-size: 13px;
+}
+.taxField p {
+  color: var(--muted);
+  margin: 5px 0;
+}
+.taxPage .card > .hint {
+  margin: 12px 0 18px;
+}
+.taxPage .card > .taxItem:last-child:not([open]) summary {
+  padding-bottom: 0;
+}
+@media (max-width: 1024px) {
+  #taxNav {
+    inset: 0;
+    margin: auto;
+    max-height: 88dvh;
+  }
+  #taxNav::backdrop {
+    background: #0008;
+  }
+}
+@media (max-width: 600px) {
+  .taxAccount {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+  .taxAccount strong {
+    grid-column: 1 / -1;
+  }
+  .taxFilters label {
+    min-width: 115px;
+  }
+  .taxDetail {
+    padding: 10px;
+  }
+  .taxPage .taxItem > summary {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .taxPage .taxItem small {
+    font-size: 11px;
+  }
+  .taxForm .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 14mm;
+  }
+  .workspace:has(.taxPage) {
+    --bg: white;
+    --panel: white;
+    --text: black;
+    --muted: #333;
+    --quiet: #333;
+    --border: #ddd;
+    --gold: #5b3900;
+    --mint: #15554a;
+    color-scheme: light;
+  }
+  .workspace:has(.taxPage) :is(aside, header, footer, button, .taxExports, .link, .taxHistory) {
+    display: none;
+  }
+  .workspace:has(.taxPage) .content {
+    margin: 0;
+  }
+  .workspace:has(.taxPage) main {
+    padding: 0;
+  }
+  .taxPage .scroll,
+  .taxPage .tableCard {
+    overflow: visible;
+  }
+  .taxPage td,
+  .taxPage th {
+    white-space: normal;
+    padding: 6px;
+    font-size: 10px;
+  }
+  .taxPage .taxField,
+  .taxPage tr,
+  .taxPage summary {
+    break-inside: avoid;
+  }
+  .taxPage details::details-content {
+    content-visibility: visible;
+  }
+}
+.taxPage section {
+  scroll-margin: 22px;
+}
+.taxPage section:focus {
+  outline: 1px solid var(--mint);
+  outline-offset: 3px;
+}
+.taxItem > summary > span:last-child {
+  min-width: min-content;
+  max-width: 48%;
+}
+.taxItem > summary > span:first-child {
+  flex: 1;
+}
+@media screen and (max-width: 680px) {
+  #tax-assets table,
+  #tax-assets tbody,
+  #tax-assets tr,
+  #tax-assets td {
+    display: block;
+    white-space: normal;
+  }
+  #tax-assets thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  #tax-assets tr {
+    border-top: 1px solid var(--border);
+    padding: 14px var(--pad);
+  }
+  #tax-assets td {
+    border: 0;
+    padding: 4px 0;
+  }
+  #tax-assets td[data-label] {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  #tax-assets td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+}

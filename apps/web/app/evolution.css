@@ -1,0 +1,208 @@
+.evolution {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+.evolution > .heading h2 {
+  font-size: 20px;
+}
+.evolution .actions {
+  gap: 8px;
+}
+.evChart {
+  height: 250px;
+  margin: 16px -7px 12px;
+  min-width: 0;
+}
+.evCharts .card {
+  overflow: hidden;
+}
+:where(.evCharts) .heading strong,
+.evIncomeTop strong {
+  font-size: 19px;
+  letter-spacing: -0.035em;
+}
+.evLegend,
+.evLegend button,
+.evLegend span,
+.evIncomeTop,
+.evList > div,
+.evHolding {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.evLegend,
+.evIncomeTop,
+.evList > div,
+.evHolding {
+  flex-wrap: wrap;
+}
+.evLegend {
+  gap: 8px 13px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.evLegend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.evLegend button[aria-pressed="false"] {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.evLegend button {
+  padding-block: 3px;
+}
+.evLegend button:hover {
+  color: var(--text);
+}
+.evLegend b {
+  font-weight: 500;
+}
+.evTooltip {
+  padding: 12px 14px;
+  font-size: 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px #0003;
+}
+.evTooltip > div,
+.evIncomeTop,
+.evList > div,
+.evHolding {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.evTooltip > div {
+  margin-top: 4px;
+}
+.evIncomeTop {
+  padding-block: 16px;
+}
+.evIncomeTop strong,
+.evList small,
+.evHolding small {
+  display: block;
+}
+.evList {
+  max-height: 300px;
+  overflow: auto;
+}
+.evList > div,
+.evHolding {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.evList span:last-child,
+.evHolding .sensitive {
+  text-align: right;
+}
+.evIncome .actions select {
+  max-width: 240px;
+}
+.evTable td {
+  padding-block: 12px;
+}
+.evTable .link {
+  gap: 5px;
+}
+.evTable .link[aria-expanded="true"] svg:first-child {
+  transform: rotate(180deg);
+}
+.evTable > .hint {
+  padding-inline: var(--pad);
+}
+.evBreakdown {
+  white-space: normal;
+  max-width: min(1000px, calc(100vw - 110px));
+  text-align: left;
+}
+.evBreakdown > .pair {
+  margin-top: 12px;
+}
+.evBreakdown h3 {
+  font-weight: 600;
+  font-size: 14px;
+  margin: 6px 0;
+}
+.evMethod {
+  font-size: 13px;
+  color: var(--muted);
+}
+.evMethod p {
+  max-width: 95ch;
+  line-height: 1.65;
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .evChart {
+    height: 218px;
+  }
+  .evCharts .heading strong {
+    font-size: 16px;
+  }
+  .evIncome .actions select {
+    max-width: 100%;
+  }
+  .evTable .heading {
+    padding-inline: 12px;
+  }
+  .evTable td,
+  .evTable th {
+    padding-inline: 8px;
+  }
+  .evBreakdown {
+    max-width: calc(100vw - 60px);
+  }
+  .evChart .recharts-tooltip-wrapper {
+    font-size: 11px;
+  }
+}
+.evEstimateTotal {
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.evEstimateTotal b {
+  color: var(--gold);
+}
+.evIncome .evList .sensitive {
+  text-align: right;
+  margin-left: auto;
+}
+.evChart .recharts-tooltip-wrapper {
+  max-width: 100%;
+}
+.evTable tr > :first-child:not([colspan]) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+@media (max-width: 600px) {
+  .evTable .heading .btn {
+    padding: 6px 9px;
+  }
+  .evTable .heading h2 {
+    font-size: 14px;
+  }
+  .evIncome .actions {
+    max-width: 100%;
+  }
+  .evIncomeTop .switch {
+    margin-right: 0;
+  }
+  .evList > div > span:first-child {
+    flex: 1 1 140px;
+  }
+  .evIncome .evList .link {
+    flex-basis: 100%;
+    justify-content: end;
+  }
+}

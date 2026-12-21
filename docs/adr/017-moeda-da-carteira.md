@@ -1,0 +1,10 @@
+# ADR 017 — Moeda da carteira e abertura do período
+
+**Aceita.** A moeda do topo define a projeção gerencial de posições, custos, entradas, resultados, proventos registrados e índices. A separação entre execução e referência da [ADR 004](./004-ptax.md) continua válida. A base de comparação substitui a da [ADR 016](./016-evolucao-mensal.md).
+
+- Para exibir eventos e cotações sem câmbio, a [API](../../apps/api/src/valuation.ts) resolve em lote a última PTAX publicada até cada instante, no lado configurado, com recuo máximo de 14 dias. A consulta pública usa datas, fora da transação autenticada. O estado entrega referências separadas por instante em `displayFx` e as marcas de caixa em `marketQuotes` para replay offline. Se não houver boletim aplicável, o valor dependente continua indisponível. Prevalecem taxas informadas ou confirmadas. Uma conversão entre caixas usa os montantes negociados.
+- O caixa vale 1 na própria moeda. Na outra, sua marca automática é o fechamento disponível no corte, sujeito à precedência de cotação manual mais recente ou empatada. Não usar o câmbio atual como custo passado. A projeção não é uma correção: não grava taxas na carteira, não resolve pendências no livro e não altera o IR. Anexar evidência ainda exige prévia e confirmação.
+- O zero do gráfico é a abertura, não o primeiro fechamento. Níveis e câmbio partem do fechamento anterior ao filtro. CDI e IPCA incluem a primeira taxa publicada do intervalo. Em USD, multiplicar os fatores em reais por PTAX inicial / final; em BRL, multiplicar o fator do S&P 500 por PTAX final / inicial. Não aplicar câmbio às séries na própria moeda.
+- A carteira encadeia as variações desde o primeiro mês com capital. Não desenhar meses anteriores à primeira posição nem atravessar lacunas. O ponto de abertura não é um lançamento nem uma linha extra no CSV. O percentual simples do painel continua distinto da série mensal.
+
+Ver [replay](../../packages/domain/test/evolution.test.ts), [integração PTAX](../../apps/api/test/ptax.test.ts) e [troca de moeda no navegador](../../scripts/browser-smoke.mjs).
