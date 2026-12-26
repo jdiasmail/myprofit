@@ -82,6 +82,7 @@ export type Action = {
   adjustment?: boolean
   income?: boolean
   month?: string
+  sessionDate?: string
 }
 type Portfolio = {
   state: State

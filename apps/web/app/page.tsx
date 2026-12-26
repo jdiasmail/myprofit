@@ -23,6 +23,7 @@ import {
   Moon,
   PanelLeft,
   Plus,
+  RefreshCw,
   ScanSearch,
   ShieldCheck,
   Sun,
@@ -69,6 +70,7 @@ function Workspace() {
   const [drawer, setDrawer] = useState(false)
   const [compact, setCompact] = useState(false)
   const [action, setAction] = useState<Action>()
+  const [updating, setUpdating] = useState(false)
   const [notice, setNotice] = useState('')
   const { data, error, refetch } = useQuery({
     queryKey: ['state', base, portfolio],
@@ -140,6 +142,7 @@ function Workspace() {
     if (auth) go('inicio')
     await refetch()
     void client.invalidateQueries({ queryKey: ['evolution'] })
+    void client.invalidateQueries({ queryKey: ['closes'] })
     await client.invalidateQueries({ queryKey: ['reconciliation'] })
     setNotice(
       auth
@@ -150,6 +153,28 @@ function Workspace() {
             ? 'Conta renomeada.'
             : 'Registro salvo. Carteira recalculada.',
     )
+  }
+  async function updateQuotes() {
+    setUpdating(true)
+    try {
+      const result = await request<{
+        updated: number
+        unchanged: number
+        failed: number
+        cached: number
+      }>('quotes/refresh', {})
+      await refetch()
+      void client.invalidateQueries({ queryKey: ['catalog-quote'] })
+      void client.invalidateQueries({ queryKey: ['closes'] })
+      void client.invalidateQueries({ queryKey: ['evolution'] })
+      setNotice(
+        `Cotações: ${result.updated} novas · ${result.unchanged} sem alteração · ${result.cached} em cache · ${result.failed} falhas`,
+      )
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Não foi possível atualizar as cotações.')
+    } finally {
+      setUpdating(false)
+    }
   }
   async function logout() {
     await request('logout', {})
@@ -332,6 +357,17 @@ function Workspace() {
               <div className="titleBar">
                 <h1>{current?.label ?? 'Visão geral'}</h1>
                 <div className="actions">
+                  {!demo &&
+                    (key === 'inicio' || key === 'mercado') &&
+                    state.assets.some(
+                      (a) =>
+                        a.catalogId && /^(us|b3|coingecko):/.test(a.catalogId) && a.kind !== 'Opção',
+                    ) && (
+                      <button className="btn" type="button" onClick={updateQuotes} disabled={updating}>
+                        <RefreshCw size={15} className={updating ? 'animate-spin' : ''} />
+                        {updating ? 'Atualizando…' : 'Atualizar cotações'}
+                      </button>
+                    )}
                   {key === 'cadastros' ? (
                     <>
                       <button className="btn" type="button" onClick={() => open('account')}>

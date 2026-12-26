@@ -3,13 +3,14 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { createApi } from '../src/api.ts'
 import { cryptoCatalog } from '../src/catalog-currencies.ts'
-import { coinGeckoJson } from '../src/catalog-download.ts'
+import { CatalogSourceError, coinGeckoJson } from '../src/catalog-download.ts'
 import { b3Instruments, usInstruments } from '../src/catalog-equities.ts'
 import { type Candidate, type CatalogBatch, rankCatalog } from '../src/catalog-model.ts'
 import { createQuoteLookup, refreshCatalogQuotes } from '../src/catalog-quotes.ts'
 import { publishCatalog, refreshCatalog, seedCatalog } from '../src/catalog-refresh.ts'
 import { type Database, openDatabase } from '../src/db.ts'
 import { isEquityQuoteStale, refreshEquityQuotes } from '../src/equity-quotes.ts'
+import { collectBatches } from '../src/market-cache.ts'
 import { createPtax } from '../src/ptax.ts'
 
 const date = '2026-06-20'
@@ -597,5 +598,86 @@ it('busca fora do ranking, consulta a B3 sob demanda e acompanha o vínculo sem 
     expect((await server.inject({ url: '/api/state', cookies: other })).json().assets).toEqual([])
   } finally {
     await server.close()
+  }
+})
+
+it('continua após falha de um lote, mas respeita o bloqueio da fonte', async () => {
+  const items = ['us:ARCX:SLV', 'us:XNAS:COIN'].map((id) => ({ id }))
+  const collect = vi.fn(async () => 1).mockRejectedValueOnce(new CatalogSourceError('REDE'))
+  await expect(collectBatches(db.query, items, 1, undefined, collect)).rejects.toThrow('REDE')
+  expect(collect).toHaveBeenCalledTimes(2)
+  collect.mockClear().mockRejectedValueOnce(new CatalogSourceError('HTTP_429'))
+  await expect(collectBatches(db.query, items, 1, undefined, collect)).rejects.toThrow('HTTP_429')
+  expect(collect).toHaveBeenCalledTimes(1)
+})
+
+it('atualiza os preços acompanhados, distingue confirmação de preço novo e isola o resumo', async () => {
+  await seedCatalog(db)
+  const cookies = await session()
+  const other = await session()
+  const symbol = 'SLV'
+  const at = '2026-01-02T21:00:00.000Z'
+  const fetcher = vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input))
+    if (!url.searchParams.get('symbols')?.includes(symbol)) return new Response(null, { status: 503 })
+    return Response.json({
+      spark: {
+        error: null,
+        result: [
+          {
+            symbol,
+            response: [
+              {
+                meta: {
+                  symbol,
+                  currency: 'USD',
+                  exchangeName: 'PCX',
+                  regularMarketTime: Date.parse(at) / 1000,
+                  regularMarketPrice: '11.000000000000000001',
+                  instrumentType: 'ETF',
+                },
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+  const app = await createApi(db, { quoteFetch: fetcher })
+  try {
+    const refresh = { url: '/api/quotes/refresh', method: 'POST' as const, payload: {} }
+    expect((await app.inject(refresh)).statusCode).toBe(401)
+    const link = await app.inject({
+      ...refresh,
+      url: '/api/catalog/link',
+      cookies,
+      payload: { id: 'us:ARCX:SLV' },
+    })
+    expect(link.statusCode).toBe(200)
+    const reset = () =>
+      db.query(sql`UPDATE catalog_instruments SET quote_attempted_at=NULL WHERE id='us:ARCX:SLV'`)
+    await reset()
+    expect((await app.inject({ ...refresh, cookies: other })).json()).toEqual({
+      updated: 0,
+      unchanged: 0,
+      cached: 0,
+      failed: 0,
+    })
+    expect(fetcher).not.toHaveBeenCalled()
+    const update = async () => (await app.inject({ ...refresh, cookies })).json()
+    expect(await update()).toEqual({ updated: 1, unchanged: 0, cached: 0, failed: 0 })
+    const before = fetcher.mock.calls.length
+    expect(await update()).toMatchObject({ cached: 1 })
+    expect(fetcher).toHaveBeenCalledTimes(before)
+    await reset()
+    expect(await update()).toMatchObject({ unchanged: 1, updated: 0 })
+    await reset()
+    fetcher.mockImplementation(async () => new Response(null, { status: 503 }))
+    expect(await update()).toMatchObject({ failed: 1 })
+    const state = (await app.inject({ url: '/api/state', cookies })).json()
+    expect(state.marketQuotes).toMatchObject([{ at, usd: '11.000000000000000001' }])
+    expect(state.events).toEqual([])
+  } finally {
+    await app.close()
   }
 })

@@ -91,6 +91,8 @@ A API autenticada aceita `POST /api/catalog/quote` com o mesmo ID usado no vínc
 
 ## Cotações automáticas de mercado
 
+**Atualizar cotações**, na Visão geral e em Dados de mercado, consulta preços atuais e informa novas referências, confirmações sem mudança, cache e falhas. Os instrumentos acompanhados têm coletas adicionais a cada 5 minutos, continuamente em cripto e na janela de pregão em bolsa. Ajuste `QUOTE_REFRESH_MINUTES` para 5, 10, 15 ou 30 conforme a cota de requisições. A frequência de consulta não garante preço em tempo real. O catálogo geral mantém a rodada de 30 minutos.
+
 A API consulta o preço agregado em USD e BRL da CoinGecko ao iniciar e a cada 30 minutos, para criptoativos e stablecoins ativos dessa fonte no catálogo. É possível reutilizar `COINGECKO_DEMO_KEY`. **Dados de mercado** mostra a cotação, a fonte e o horário do provedor; a tela do ativo mostra a marca efetivamente usada quando ela é automática. Uma falha preserva a última cotação, que passa a aparecer como defasada após duas horas.
 
 Para ações, ETFs e ADRs dos EUA, a API consulta o preço do pregão regular do Yahoo Finance ao iniciar e a cada 30 minutos. O valor em reais usa o último fechamento PTAX disponível no instante do preço, com o lado configurado. Em **Dados de mercado** aparecem o horário da cotação e a referência cambial. A defasagem conta apenas a janela regular de segunda a sexta em Nova York. SLV, IBIT, CRCL, COIN e IPGP permanecem pesquisáveis mesmo fora dos 200 primeiros de cada classe. Veja a [política de preços dos EUA](./docs/adr/011-cotacoes-eua.md).
@@ -98,6 +100,14 @@ Para ações, ETFs e ADRs dos EUA, a API consulta o preço do pregão regular do
 Na B3, ações, ETFs, FIIs e BDRs cobertos usam o preço do Yahoo Finance em reais e a conversão inversa pela PTAX para exibição em dólares. Os preços são consultados ao selecionar ou vincular o instrumento e a cada 30 minutos para as referências da lista inicial e os ativos acompanhados, enquanto disponíveis no diretório.
 
 A cotação automática serve para valorar a posição, não informa o preço de execução, o câmbio histórico nem a série de patrimônio. O sistema não presume que uma stablecoin vale US$ 1. Cadastros manuais sem vínculo e outras classes continuam usando cotações manuais. Veja a [metodologia](./docs/adr/009-cotacoes-automaticas.md).
+
+## Fechamentos diários e períodos desligados
+
+Não é necessário deixar a aplicação ligada. Ao religar **com o mesmo banco**, a API procura datas ausentes desde a primeira operação efetiva de cada ativo compatível vinculado ao catálogo e busca os preços históricos disponíveis em segundo plano. Repete a verificação a cada 30 minutos. A última sessão elegível avança às 00:40 UTC. A evolução mensal reutiliza os fechamentos salvos, sem modificar operações. O backup do banco inclui essas tabelas.
+
+Em **Dados de mercado → Fechamentos diários**, use **Sincronizar agora** para antecipar uma tentativa e **Ver histórico → Só pendências** para verificar faltas e divergências. **Informar cotação** exige fonte, horário e confirmação. Uma referência manual é privada: não substitui o original público nem encerra a busca automática. O histórico é limitado à cobertura do provedor; para criptos atendidas pelo histórico da CoinGecko, a busca retroativa cobre até 365 dias. Fora de 2025–2027 podem aparecer feriados como lacunas. Veja a [ADR 019](./docs/adr/019-fechamentos-diarios.md).
+
+API autenticada: `GET /api/closes` (resumo), `GET /api/closes?assetId=…&page=1&pending=true` (até 30 datas), `POST /api/closes/sync` (fila histórica) e `POST /api/quotes/refresh` (preços atuais). Os dois POSTs recebem `{}` e não aceitam listas de ativos do cliente.
 
 ## PTAX oficial e trocas
 

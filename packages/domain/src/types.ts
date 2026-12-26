@@ -111,6 +111,7 @@ export type Price = {
   delayMinutes?: number
 }
 export type AutomaticQuote = {
+  marketClosed?: boolean
   assetId: string
   at: string
   collectedAt: string

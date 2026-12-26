@@ -14,6 +14,7 @@ import {
   YAxis,
 } from 'recharts'
 import { CatalogCoverage, CatalogQuote, CatalogSearch } from './catalog'
+import { ClosePanel, useClosings } from './closings'
 import { Alert, Change, Positions } from './dashboard'
 import { DecimalInput } from './form-controls'
 import { PtaxMarket, PtaxProvenance, readPtax } from './ptax'
@@ -127,39 +128,11 @@ export function Catalog() {
   )
 }
 export function Market() {
-  const { asset, prices, holdings, demo, marketQuotes, base, displayFx } = usePortfolio()
+  const { asset, prices, holdings, demo, base, displayFx } = usePortfolio()
   return (
     <>
+      {!demo && <AutomaticMarket />}
       {!demo && <PtaxMarket />}
-      {!demo && (
-        <Table
-          title="Cotações automáticas"
-          headers={['Ativo', 'Preço em USD', 'Preço em BRL', 'Atualização da fonte', 'Fonte']}
-          rows={(marketQuotes ?? []).map((quote) => ({
-            key: quote.assetId,
-            cells: [
-              asset(quote.assetId)?.ticker,
-              format(quote.usd, 24, 2),
-              format(quote.brl, 24, 2),
-              `${new Date(quote.at).toLocaleString('pt-BR')}${quote.stale ? ' · Desatualizada' : ''}`,
-              <span key={quote.assetId}>
-                {quote.source}
-                {quote.fxReference && (
-                  <>
-                    <br />
-                    <small>
-                      <PtaxProvenance reference={quote.fxReference} /> ·{' '}
-                      {format(quote.fxReference.brlPerUsd)}
-                    </small>
-                  </>
-                )}
-              </span>,
-            ],
-          }))}
-        >
-          <small>Ativos vinculados e caixa em outra moeda pela PTAX.</small>
-        </Table>
-      )}
       <Table
         title={demo ? 'Cotações simuladas' : 'Cotações manuais'}
         headers={['Ativo', 'Referência', 'Preço', 'Câmbio', 'Tipo', 'Qualidade', 'Fonte']}
@@ -424,9 +397,11 @@ function AuditHistory() {
         key: String(h.seq),
         cells: [
           new Date(h.recordedAt).toLocaleString('pt-BR'),
-          { OPEN: 'Aberta', RESOLVED: 'Resolvida', REOPENED: 'Reaberta', UPDATED: 'Atualizada' }[
-            h.status
-          ],
+          h.details.code === 'RETROACTIVE'
+            ? 'Informativo'
+            : { OPEN: 'Aberta', RESOLVED: 'Resolvida', REOPENED: 'Reaberta', UPDATED: 'Atualizada' }[
+                h.status
+              ],
           h.details.message,
           asset(h.details.assetId)?.ticker,
           account(h.details.accountId)?.name ?? '—',
@@ -741,6 +716,85 @@ export function AssetPage({ id }: { id: string }) {
         </>
       )}
       <Transactions id={id} />
+    </>
+  )
+}
+
+function AutomaticMarket() {
+  const { assets, marketQuotes, prices } = usePortfolio()
+  const query = useClosings()
+  const quotes = new Map(marketQuotes?.map((q) => [q.assetId, q]))
+  const attempts = new Map(query.data?.items.map((t) => [t.assetId, t.quoteAttempt]))
+  return (
+    <>
+      <ClosePanel query={query} />
+      <Table
+        title="Cotações automáticas"
+        headers={[
+          'Ativo',
+          'Situação',
+          'Preço em USD',
+          'Preço em BRL',
+          'Hora do preço',
+          'Última tentativa',
+          'Fonte',
+        ]}
+        rows={assets
+          .filter((a) => a.catalogId || quotes.has(a.id) || !settlementCurrency(a))
+          .map((a) => {
+            const quote = quotes.get(a.id)
+            const attempted = attempts.get(a.id)
+            if (!quote)
+              return {
+                key: a.id,
+                cells: [
+                  a.ticker,
+                  prices.some((p) => p.assetId === a.id && p.kind !== 'NAV') ? (
+                    'Manual'
+                  ) : (
+                    <span className="warn" key="status">
+                      Indisponível
+                    </span>
+                  ),
+                  '—',
+                  '—',
+                  '—',
+                  attempted ? new Date(attempted).toLocaleString('pt-BR') : '—',
+                  attempts.has(a.id) ? 'Sem referência' : 'Sem cobertura automática',
+                ],
+              }
+            return {
+              key: quote.assetId,
+              cells: [
+                a.ticker,
+                <span
+                  key="status"
+                  className={quote.stale ? 'warn' : quote.marketClosed ? 'muted' : 'positive'}
+                >
+                  {quote.stale ? 'Desatualizada' : quote.marketClosed ? 'Mercado fechado' : 'Atualizada'}
+                </span>,
+                format(quote.usd, 24, 2),
+                format(quote.brl, 24, 2),
+                new Date(quote.at).toLocaleString('pt-BR'),
+                new Date(attempted ?? quote.collectedAt).toLocaleString('pt-BR'),
+                <span key={quote.assetId}>
+                  {quote.source}
+                  {quote.fxReference && (
+                    <>
+                      <br />
+                      <small>
+                        <PtaxProvenance reference={quote.fxReference} /> ·{' '}
+                        {format(quote.fxReference.brlPerUsd)}
+                      </small>
+                    </>
+                  )}
+                </span>,
+              ],
+            }
+          })}
+      >
+        <small>Preços de mercado e caixa em outra moeda pela PTAX.</small>
+      </Table>
     </>
   )
 }

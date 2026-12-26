@@ -19,6 +19,7 @@ services:
       context: .
       target: api
     environment:
+      QUOTE_REFRESH_MINUTES: ${QUOTE_REFRESH_MINUTES:-5}
       CATALOG_REFRESH_HOURS: ${CATALOG_REFRESH_HOURS:-24}
       COINGECKO_DEMO_KEY: ${COINGECKO_DEMO_KEY:-}
       PTAX_SIDE: ${PTAX_SIDE:-sell}

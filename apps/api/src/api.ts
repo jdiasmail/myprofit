@@ -18,6 +18,9 @@ import Fastify, { LogController } from 'fastify'
 import { z } from 'zod'
 import { audit, authenticated, credentials, registerAuth } from './auth.ts'
 import { catalogLinkSchema, catalogSearchSchema, registerCatalog } from './catalog.ts'
+import { asDate } from './catalog-download.ts'
+import { registerQuoteRefresh } from './catalog-quotes.ts'
+import { closeQuery, coverage, registerCloseSync, syncRequest } from './close-sync.ts'
 import { correctionSchema, registerCorrections } from './corrections.ts'
 import type { Database } from './db.ts'
 import { evolutionQuery, registerEvolution } from './evolution.ts'
@@ -47,6 +50,9 @@ const demoIds = Object.keys(demoPortfolios) as DemoPortfolio[]
 const demoQuery = querySchema.pick({ base: true }).extend({ portfolio: z.enum(demoIds).optional() })
 const eventRequestSchema = eventSchema.safeExtend(fxOptions)
 const priceRequestSchema = priceSchema.extend({
+  closeConfirmation: z
+    .strictObject({ assetId: z.uuid(), date: z.iso.date(), confirmed: z.literal(true) })
+    .optional(),
   ...fxOptions,
   price: priceSchema.shape.price.optional().describe('Opcional apenas para caixa na própria moeda (1).'),
 })
@@ -64,6 +70,9 @@ const endpoints: Record<string, z.ZodType | undefined> = {
   logout: z.strictObject({}),
   state: undefined,
   evolution: undefined,
+  'quotes/refresh': z.strictObject({}),
+  closes: undefined,
+  'closes/sync': syncRequest,
   tax: undefined,
   'tax/preview': taxPreviewSchema,
   'tax/confirm': taxConfirmSchema,
@@ -98,11 +107,15 @@ const queryFields: Record<string, z.ZodObject> = {
   demo: demoQuery,
   tax: taxQuery,
   evolution: evolutionQuery,
+  closes: closeQuery,
   catalog: catalogSearchSchema,
   ptax: ptaxQuery,
   'ptax/history': ptaxHistoryQuery,
 }
 const descriptions: Record<string, string> = {
+  'quotes/refresh': 'Atualiza preços públicos e resume apenas os vínculos da sessão.',
+  closes: 'Cobertura dos fechamentos por ativo vinculado; assetId e page abrem o histórico diário.',
+  'closes/sync': 'Enfileira a recuperação das lacunas da carteira autenticada.',
   evolution:
     'Evolução de até 36 meses (from e to em AAAA-MM), no fuso de Brasília. Retorna rows com fechamentos, comparadores, operações e proventos registrados, e estimates separadas por data ex. Valores decimais em texto e razões em frações; null indica indisponibilidade.',
   state:
@@ -225,6 +238,8 @@ export async function createApi(
     logging?: boolean
     ptax?: Parameters<typeof createPtax>[1]
     ptaxService?: Ptax
+    quoteFetch?: typeof fetch
+    autoSync?: boolean
     historyFetch?: typeof fetch
     historyNow?: () => Date
     coinGeckoKey?: string
@@ -294,6 +309,8 @@ export async function createApi(
   registerCorrections(api, db)
   registerTax(api, db)
   const refreshFx = Boolean(options.ptaxService || options.ptax?.fetch)
+  registerCloseSync(api, db, options)
+  registerQuoteRefresh(api, db, options.quoteFetch, options.coinGeckoKey)
   registerEvolution(api, db, ptax, { ...options, refreshFx })
   registerExchanges(api, db, (at, policy, query, side) => ptax.resolve(at, policy, side, query))
   api.get('/api/health', async () => {
@@ -382,9 +399,22 @@ export async function createApi(
   )
   api.post('/api/prices', (req) =>
     authenticated(db, req, async (query, user) => {
-      const { fxPolicy, fxSide, ...draft } = priceRequestSchema.parse(req.body)
+      const { fxPolicy, fxSide, closeConfirmation, ...draft } = priceRequestSchema.parse(req.body)
       const data = await readData(query, user.id)
       assertAsset(data, draft.assetId)
+      if (closeConfirmation) {
+        const { date, assetId } = closeConfirmation
+        if (
+          assetId !== draft.assetId ||
+          draft.kind === 'NAV' ||
+          asDate(new Date(draft.at), 'America/Sao_Paulo') !== date
+        )
+          throw new RequestError(400, 'Confira o ativo, o tipo e o dia da cotação em Brasília.')
+        const targets = await coverage(query, options.historyNow?.() ?? new Date(), user.id)
+        const target = targets.find((t) => t.assetId === assetId)
+        if (!target || (!target.missing.includes(date) && !target.conflicts.includes(date)))
+          throw new RequestError(409, 'A pendência mudou. Confira novamente o histórico.')
+      }
       const nominal =
         settlementCurrency(data.assets.find((a) => a.id === draft.assetId)) === draft.currency
       const input = priceSchema.parse(
@@ -401,7 +431,10 @@ export async function createApi(
         : input
       const [row] = await query(sql`INSERT INTO market_prices(user_id,asset_id,payload) VALUES
       (${user.id},${price.assetId},${JSON.stringify(price)}::jsonb) RETURNING seq`)
-      await audit(query, user.id, 'price.created', row)
+      await audit(query, user.id, 'price.created', {
+        ...row,
+        ...(closeConfirmation && { closeConfirmation }),
+      })
       data.prices.push(price)
       await recordChanges(query, user.id, data, { action: 'price.created', ...row })
       return row

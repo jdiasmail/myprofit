@@ -61,7 +61,9 @@ function TradingFields({ action }: { action: Action }) {
   const [mode, setMode] = useState('UNITS')
   const defaultCurrency = assets.find((a) => a.id === (action.assetId ?? assets[0]?.id))?.currency
   const [currencyCode, setCurrencyCode] = useState<string>(
-    action.income && ['USD', 'BRL'].includes(defaultCurrency ?? '') ? (defaultCurrency ?? base) : base,
+    (action.income || action.sessionDate) && ['USD', 'BRL'].includes(defaultCurrency ?? '')
+      ? (defaultCurrency ?? base)
+      : base,
   )
   const [selected, setSelected] = useState(action.assetId ?? (action.income ? '' : assets[0]?.id))
   const [toAsset, setToAsset] = useState('')
@@ -85,15 +87,23 @@ function TradingFields({ action }: { action: Action }) {
       {action.income
         ? 'Data e hora do crédito'
         : action.month
-          ? `Data e hora da cotação · ${action.month}`
+          ? `Data e hora da cotação · ${action.sessionDate ?? action.month}`
           : 'Data e hora local'}
       <input
         name="at"
-        min={action.month ? `${action.month}-01T00:00` : undefined}
+        min={
+          action.sessionDate
+            ? `${action.sessionDate}T00:00`
+            : action.month
+              ? `${action.month}-01T00:00`
+              : undefined
+        }
         max={
-          action.month
-            ? `${action.month}-${new Date(Date.UTC(parseInt(action.month.slice(0, 4), 10), parseInt(action.month.slice(5), 10), 0)).getUTCDate()}T23:59:59`
-            : undefined
+          action.sessionDate
+            ? `${action.sessionDate}T23:59:59`
+            : action.month
+              ? `${action.month}-${new Date(Date.UTC(parseInt(action.month.slice(0, 4), 10), parseInt(action.month.slice(5), 10), 0)).getUTCDate()}T23:59:59`
+              : undefined
         }
         type="datetime-local"
         step={1}
@@ -185,13 +195,30 @@ function TradingFields({ action }: { action: Action }) {
   if (type === 'price')
     return (
       <>
-        {asset}
+        {action.sessionDate ? (
+          <div>
+            <input name="assetId" type="hidden" value={action.assetId} />
+            <strong>
+              {instrument?.ticker} · {instrument?.market}
+            </strong>
+            <p className="hint">{instrument?.name}</p>
+          </div>
+        ) : (
+          asset
+        )}
         {when}
+        {action.sessionDate && (
+          <label className="check full">
+            <input name="confirmClose" type="checkbox" required />
+            Confirmo a referência manual para {action.sessionDate}. O fechamento automático original não
+            será alterado.
+          </label>
+        )}
         {!nominal && <Field title="Preço unitário" name="price" required dec />}
         {currency}
         {fx}
         {source}
-        {!nominal && (
+        {!nominal && !action.sessionDate && (
           <Options
             title="Tipo"
             name="kind"
@@ -497,6 +524,14 @@ export function Dialogs({ action, close }: { action: Action; close: () => void }
     try {
       if (type === 'profile') return await logout()
       const data = preview?.data ?? (await payload(form))
+      if (type === 'price' && action.sessionDate) {
+        data.closeConfirmation = {
+          assetId: action.assetId,
+          date: action.sessionDate,
+          confirmed: data.confirmClose === 'on',
+        }
+        delete data.confirmClose
+      }
       if (type === 'import' && !preview) {
         await loadPreview(data)
       } else await save(paths[type], preview?.fxToken ? { ...data, fxToken: preview.fxToken } : data)

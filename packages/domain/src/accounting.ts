@@ -488,18 +488,8 @@ export function report(data: Data, base: Base = 'USD', riskFree = '0', skipPerfo
       })
     }
   }
-  for (const [i, e] of data.events.entries()) {
-    if (i && Date.parse(e.at) < Date.parse(data.events[i - 1].at))
-      issues.push(
-        issue(
-          e,
-          'RETROACTIVE',
-          'Lançamento retroativo',
-          'Confira o extrato. O histórico foi recalculado pela data efetiva.',
-          'low',
-        ),
-      )
-  }
+  // A ordem de cadastro não é uma inconsistência financeira. O replay usa
+  // a data efetiva; somente déficits e outras divergências reais geram pendências.
   const timeline: (Event | Price)[] = [...data.events, ...data.prices]
   timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const estimated = new Set<string>()

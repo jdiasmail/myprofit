@@ -1434,3 +1434,26 @@ details > .ptaxFilters {
     min-height: 18px;
   }
 }
+
+.closePanel {
+  grid-template-columns: minmax(0, 1fr);
+}
+.closePanel select {
+  max-width: 100%;
+}
+.closeStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 16px;
+  border-block: 1px solid var(--border);
+  padding-block: 16px;
+}
+.closeStats dt {
+  font-size: 12px;
+}
+.closeStats dd {
+  margin-top: 4px;
+  text-align: left;
+  font-size: 21px;
+  font-weight: 600;
+}

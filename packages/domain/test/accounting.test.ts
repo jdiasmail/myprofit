@@ -245,8 +245,21 @@ describe('Replay e invariantes', () => {
     expect(data).toEqual(before)
     expect(report(structuredClone(data))).toEqual(first)
     expect(position(first)).toMatchObject({ quantity: '2', cost: '60', realized: '20' })
-    expect(first.issues.some((i) => i.eventIds.length > 0)).toBe(true)
+    expect(
+      first.issues.some((i) =>
+        ['RETROACTIVE', 'INSUFFICIENT', 'OVERSELL', 'NEGATIVE_BALANCE'].includes(i.code),
+      ),
+    ).toBe(false)
     expect(first.positions).toEqual(report({ ...data, events: [...data.events].reverse() }).positions)
+  })
+
+  it('mantém a pendência quando a data efetiva realmente deixa a saída sem saldo', () => {
+    const first = report(
+      ledger([op('BUY', '3', '30', { at: date(4) }), op('SELL', '1', '50', { at: date(1) })]),
+    )
+    expect(first.issues.some((i) => i.code === 'RETROACTIVE')).toBe(false)
+    expect(first.issues.some((i) => i.code === 'OVERSELL')).toBe(true)
+    expect(position(first).quantity).toBe('2')
   })
 
   it('preserva identidades financeiras em todos os prefixos de uma sequência com dízimas', () => {

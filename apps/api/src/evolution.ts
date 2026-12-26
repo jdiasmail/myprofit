@@ -1,5 +1,4 @@
 import {
-  type Asset,
   type Benchmark,
   benchmarks,
   type Data,
@@ -7,11 +6,12 @@ import {
   monthlyEvolution,
   shiftMonth,
 } from '@carteira/domain'
-import { Decimal } from 'decimal.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { authenticated } from './auth.ts'
-import { asDate, brazilianDate, coinGeckoJson, json, type SourceContext } from './catalog-download.ts'
+import { asDate, brazilianDate, json, type SourceContext } from './catalog-download.ts'
+import { storedPrices } from './close-sync.ts'
+import { dailySeries, listing, monthlyPrices, type Series } from './daily-series.ts'
 import type { Database } from './db.ts'
 import { normalizePrice } from './market-cache.ts'
 import type { Ptax } from './ptax.ts'
@@ -19,25 +19,13 @@ import { readData } from './repository.ts'
 import { RequestError } from './security.ts'
 import { currencyView } from './valuation.ts'
 
-const D = Decimal.clone({ precision: 60 })
 const month = z.string().regex(/^(?:19[9]\d|20\d{2})-(?:0[1-9]|1[0-2])$/)
 export const evolutionQuery = z.strictObject({
   base: z.enum(['BRL', 'USD']).default('USD'),
   from: month,
   to: month,
 })
-type Series = {
-  prices: Record<string, { date: string; price: string }>
-  distributions: { exDate: string; perUnit: string }[]
-  currency: 'BRL' | 'USD'
-  source: string
-}
 type PublicData = Pick<MarketHistory, 'indices' | 'fx'>
-const publicHeaders = {
-  'user-agent': 'Vertice/1.0 (personal portfolio; public market data)',
-  accept: 'application/json',
-}
-
 // Cache exclusivamente por identificação pública. Não guardar IDs privados ou resultados da carteira.
 function cache<T>() {
   const values = new Map<string, { until: number; value: T }>()
@@ -66,166 +54,16 @@ function cache<T>() {
     return pending
   }
 }
-const cryptoSymbols = new Map([
-  ['bitcoin', 'BTC'],
-  ['ethereum', 'ETH'],
-  ['usd-coin', 'USDC'],
-  ['tether', 'USDT'],
-  ['solana', 'SOL'],
-  ['binancecoin', 'BNB'],
-])
-const exchanges: Record<string, string> = {
-  NMS: 'XNAS',
-  NGM: 'XNAS',
-  NCM: 'XNAS',
-  NYQ: 'XNYS',
-  PCX: 'ARCX',
-  ASE: 'XASE',
-  BTS: 'BATS',
-  SAO: 'BVMF',
-}
-type Listing = {
-  symbol: string
-  currency: 'USD' | 'BRL'
-  market: string
-  kind: 'INDEX' | 'CRYPTOCURRENCY' | 'EQUITY' | 'COIN'
-}
-function listing(a: Asset): Listing | undefined {
-  const nasdaq = a.identifiers?.nasdaq
-  if (
-    nasdaq &&
-    /^[A-Z][A-Z0-9]{0,9}([.][A-Z])?$/.test(nasdaq) &&
-    a.currency === 'USD' &&
-    a.catalogId === `us:${a.market}:${nasdaq}` &&
-    ['ETF', 'ADR', 'Ação internacional'].includes(a.kind)
-  )
-    return { symbol: nasdaq.replace('.', '-'), currency: 'USD', market: a.market, kind: 'EQUITY' }
-  if (
-    a.market === 'BVMF' &&
-    a.currency === 'BRL' &&
-    a.identifiers?.isin &&
-    a.catalogId === `b3:${a.identifiers.isin}` &&
-    a.identifiers.b3 === a.ticker &&
-    /^[A-Z0-9]{4}[0-9]{1,2}$/.test(a.ticker)
-  )
-    return { symbol: `${a.ticker}.SA`, currency: 'BRL', market: a.market, kind: 'EQUITY' }
-  const coin = a.identifiers?.coingecko
-  if (coin && /^[a-z0-9][a-z0-9_-]{0,129}$/.test(coin) && a.catalogId === `coingecko:${coin}`) {
-    const symbol = cryptoSymbols.get(coin)
-    return symbol && symbol === a.ticker.toUpperCase()
-      ? { symbol: `${symbol}-USD`, currency: 'USD', market: 'CCC', kind: 'CRYPTOCURRENCY' }
-      : { symbol: coin, currency: 'USD', market: 'CoinGecko', kind: 'COIN' }
-  }
-}
-const epoch = z.string().regex(/^\d{9,10}$/)
-const yahoo = z.object({
-  chart: z.object({
-    error: z.null(),
-    result: z.tuple([
-      z.object({
-        meta: z.object({
-          symbol: z.string(),
-          exchangeName: z.string(),
-          currency: z.string(),
-          instrumentType: z.string(),
-        }),
-        timestamp: z.array(epoch),
-        indicators: z.object({ quote: z.tuple([z.object({ close: z.array(z.string().nullable()) })]) }),
-        events: z
-          .object({
-            dividends: z.record(z.string(), z.object({ amount: z.string(), date: epoch })).optional(),
-            splits: z
-              .record(
-                z.string(),
-                z.object({ date: epoch, numerator: z.string(), denominator: z.string() }),
-              )
-              .optional(),
-          })
-          .optional(),
-      }),
-    ]),
-  }),
-})
-const iso = (stamp: string) => new Date(parseInt(stamp, 10) * 1000).toISOString().slice(0, 10)
-function addPrice(series: Series, date: string, price: string | undefined | null) {
-  const month = date.slice(0, 7)
-  if (price && (!series.prices[month] || date > series.prices[month].date))
-    series.prices[month] = { date, price }
-}
-async function chart(ctx: SourceContext, l: Listing): Promise<Series> {
-  const url = new URL(
-    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(l.symbol)}`,
-  )
-  url.search = new URLSearchParams({ range: '5y', interval: '1d', events: 'div,splits' }).toString()
-  const [raw] = yahoo.parse(await json(ctx, url, publicHeaders)).chart.result
-  const meta = raw.meta
-  if (
-    meta.symbol !== l.symbol ||
-    meta.currency !== l.currency ||
-    (l.kind === 'EQUITY'
-      ? exchanges[meta.exchangeName] !== l.market || !['ETF', 'EQUITY'].includes(meta.instrumentType)
-      : meta.instrumentType !== l.kind || meta.exchangeName !== l.market)
-  )
-    throw Error('Instrumento divergente')
-  const series: Series = {
-    prices: {},
-    distributions: [],
-    currency: l.currency,
-    source: 'Yahoo Finance · fechamento',
-  }
-  const splits = Object.values(raw.events?.splits ?? {}).map((s) => {
-    const num = normalizePrice(s.numerator),
-      den = normalizePrice(s.denominator)
-    if (!num || !den) throw Error('Fator inválido')
-    return { date: iso(s.date), factor: new D(num).div(den) }
-  })
-  // close (não adjclose) já reflete splits posteriores. Voltar à unidade da época.
-  function nominal(value: string | null, date: string) {
-    const price = normalizePrice(value)
-    if (!price) return null
-    return splits.reduce((n, s) => (s.date > date ? n.mul(s.factor) : n), new D(price)).toFixed()
-  }
-  const closes = raw.indicators.quote[0].close
-  if (closes.length !== raw.timestamp.length) throw Error('Histórico inconsistente')
-  for (const [i, t] of raw.timestamp.entries()) {
-    const date = iso(t)
-    if (parseInt(t, 10) * 1000 <= ctx.now.getTime()) addPrice(series, date, nominal(closes[i], date))
-  }
-  if (l.kind === 'EQUITY')
-    for (const d of Object.values(raw.events?.dividends ?? {})) {
-      const exDate = iso(d.date),
-        perUnit = nominal(d.amount, exDate)
-      if (perUnit) series.distributions.push({ exDate, perUnit })
-    }
-  if (!Object.keys(series.prices).length) throw Error('Sem fechamentos')
-  return series
-}
-async function coinHistory(ctx: SourceContext, l: Listing) {
-  const url = new URL(
-    `https://api.coingecko.com/api/v3/coins/${l.symbol}/market_chart?vs_currency=usd&days=365&interval=daily`,
-  )
-  const { prices } = z
-    .object({ prices: z.array(z.tuple([z.string().regex(/^\d{13}$/), z.string()])) })
-    .parse(await coinGeckoJson(ctx, url, false))
-  const series: Series = {
-    prices: {},
-    distributions: [],
-    currency: 'USD',
-    source: 'CoinGecko · histórico diário',
-  }
-  for (const [t, price] of prices) {
-    const stamp = parseInt(t, 10)
-    if (stamp <= ctx.now.getTime())
-      addPrice(series, asDate(new Date(stamp), 'America/Sao_Paulo'), normalizePrice(price))
-  }
-  return series
-}
-
 async function benchmark(ctx: SourceContext, name: Benchmark, year: number) {
   const values: Record<string, string> = {}
   if (name === 'S&P 500') {
-    const series = await chart(ctx, { symbol: '^GSPC', market: 'SNP', kind: 'INDEX', currency: 'USD' })
-    for (const [m, p] of Object.entries(series.prices)) values[m] = p.price
+    const series = await dailySeries(ctx, {
+      symbol: '^GSPC',
+      market: 'SNP',
+      kind: 'INDEX',
+      currency: 'USD',
+    })
+    for (const [m, p] of Object.entries(monthlyPrices(series))) values[m] = p.price
   } else if (name === 'IPCA' || name === 'CDI') {
     const code = name === 'IPCA' ? '433' : '4391'
     const url = new URL(
@@ -330,10 +168,8 @@ export function createHistory(ptax: Ptax, fetcher: typeof fetch, coinGeckoKey?: 
       while (next < jobs.length && !ctx.signal?.aborted) {
         const { id, l } = jobs[next++]
         try {
-          const series = await assets(JSON.stringify(l), () =>
-            l.kind === 'COIN' ? coinHistory(ctx, l) : chart(ctx, l),
-          )
-          for (const row of Object.values(series.prices))
+          const series = await assets(JSON.stringify(l), () => dailySeries(ctx, l))
+          for (const row of Object.values(monthlyPrices(series)))
             history.prices.push({
               ...row,
               assetId: id,
@@ -365,7 +201,7 @@ export function createHistory(ptax: Ptax, fetcher: typeof fetch, coinGeckoKey?: 
     ])
     if (failed || next < jobs.length)
       history.warnings.push(
-        `Histórico público indisponível para ${failed + jobs.length - next} instrumento(s). As cotações manuais foram mantidas.`,
+        `Histórico público indisponível para ${failed + jobs.length - next} instrumento(s). Fechamentos salvos e cotações manuais foram mantidos.`,
       )
     return history
   }
@@ -395,9 +231,21 @@ export function registerEvolution(
       shiftMonth(from, 35) < to
     )
       throw new RequestError(400, 'Escolha até 36 meses, sem datas futuras.')
-    const data = await authenticated(db, req, (query, user) => readData(query, user.id))
+    const { data, saved } = await authenticated(db, req, async (query, user) => ({
+      data: await readData(query, user.id),
+      saved: await storedPrices(query, user.id, `${shiftMonth(from, -1)}-01`, `${shiftMonth(to, 1)}-01`),
+    }))
     // Rede fora da transação. Não enviar lançamentos nem identificadores privados aos provedores.
-    const history = await load?.(data, from, to, now)
+    const history: MarketHistory = (await load?.(data, from, to, now)) ?? {
+      prices: [],
+      distributions: [],
+      fx: {},
+      indices: {},
+      warnings: [],
+    }
+    // Para a mesma sessão prevalece o original persistido. O domínio ainda
+    // dá prioridade à referência manual na mesma data.
+    history.prices.push(...saved)
     const { projected } = await currencyView(data, base, ptax, options.refreshFx, now.toISOString())
     return monthlyEvolution(projected, base, from, to, now.toISOString(), history)
   })

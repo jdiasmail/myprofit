@@ -58,8 +58,13 @@ assert.equal(
 )
 const api = await createApi(db, {
   origin,
+  quoteFetch: async () => new Response(null, { status: 503 }),
   historyFetch: async (request) => {
     const url = new URL(String(request))
+    if (url.pathname.endsWith('/fixture-usdc-a/market_chart')) {
+      const midnight = Date.parse(new Date(Date.now() - 40 * 60_000).toISOString().slice(0, 10))
+      return Response.json({ prices: [[midnight, '1.0123456789']] })
+    }
     const months = Array.from({ length: 13 }, (_, i) => ({ year: i ? 2025 : 2024, month: i || 12 }))
     if (url.hostname === 'sistemaswebb3-listados.b3.com.br') {
       const { index } = JSON.parse(Buffer.from(url.pathname.split('/').at(-1), 'base64').toString())
@@ -151,7 +156,8 @@ try {
     await page.locator('dialog').waitFor({ state: 'hidden' })
   }
   await page.goto(origin)
-  await page.getByText('Médio simulado:', { exact: false }).waitFor()
+  await page.getByText('DEMO-AC1', { exact: true }).first().waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Atualizar cotações' }).count(), 0)
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.evaluate(() => document.fonts.ready)
@@ -164,8 +170,9 @@ try {
       await page.screenshot({ path: `${process.env.PREVIEW_DIR}/vertice-${width}.png`, fullPage: true })
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByLabel('Cenário de exposição').selectOption('all')
-  await page.getByText('3,15489379', { exact: false }).first().waitFor()
+  assert.equal(await page.getByLabel('Cenário de exposição').count(), 0)
+  await page.getByLabel('Carteira de exemplo').selectOption('diversificada')
+  await page.getByText('DEMO-CR1', { exact: true }).first().waitFor()
   await click('Tema claro')
   await click('Tema escuro')
   await click('Entrar')
@@ -351,6 +358,32 @@ try {
   const automaticRow = page.getByRole('row').filter({ hasText: 'CoinGecko · preço agregado' })
   await automaticRow.getByRole('cell', { name: 'USDC', exact: true }).waitFor()
   await automaticRow.getByRole('cell', { name: '5,25', exact: true }).waitFor()
+  await click('Atualizar cotações')
+  await page.getByText(/Cotações: 0 novas/).waitFor()
+  await click('Sincronizar agora')
+  await click('Ver histórico')
+  await page.getByRole('cell', { name: 'USD 1,0123456789', exact: true }).waitFor()
+  await page.getByLabel('Só pendências').check()
+  await page.getByRole('button', { name: 'Informar cotação', exact: true }).first().click()
+  const check = page.getByLabel(/Confirmo a referência manual/)
+  await check.waitFor()
+  const when = page.locator('dialog [name="at"]')
+  const day = (await when.getAttribute('min')).slice(0, 10)
+  await fill('at', `${day}T14:00`)
+  await fill('price', '1.012345')
+  await fill('source', 'Fixture do histórico')
+  assert.equal(await check.evaluate((input) => input.checkValidity()), false)
+  await check.check()
+  await submit()
+  await page
+    .getByText(/Manual registrada/)
+    .first()
+    .waitFor()
+  const price = (await portfolio()).prices.find((p) => p.source === 'Fixture do histórico')
+  assert.equal(price.assetId, imported.assetId)
+  assert.equal(price.at, `${day}T17:00:00.000Z`)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await click('Ocultar histórico')
   await click('Abrir menu')
   await page.getByRole('link', { name: 'Negociações' }).click()
 

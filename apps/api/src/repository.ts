@@ -10,7 +10,7 @@ import {
 } from '@carteira/domain'
 import { sql } from 'drizzle-orm'
 import type { Query } from './db.ts'
-import { isEquityQuoteStale } from './equity-quotes.ts'
+import { equityOpen, isEquityQuoteStale } from './equity-quotes.ts'
 import { createPtax, type PtaxReference } from './ptax.ts'
 
 async function readMarketQuotes(query: Query, userId: string): Promise<AutomaticQuote[]> {
@@ -34,6 +34,7 @@ async function readMarketQuotes(query: Query, userId: string): Promise<Automatic
       ...quote,
       at: at.toISOString(),
       collectedAt: new Date(quote.collectedAt).toISOString(),
+      ...(equity && { marketClosed: !equityOpen(new Date(now), brazil) }),
       stale: equity ? isEquityQuoteStale(at, new Date(now), brazil) : quote.stale,
       ...(fxReference &&
         price && {

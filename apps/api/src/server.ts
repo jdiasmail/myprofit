@@ -14,7 +14,9 @@ const app = await createApi(db, {
   origin: process.env.APP_ORIGIN,
   logging: true,
   ptaxService: ptax,
+  quoteFetch: fetch,
   historyFetch: fetch,
+  autoSync: true,
   coinGeckoKey: process.env.COINGECKO_DEMO_KEY,
   loadQuote: createQuoteLookup(db.query, fetch, process.env.COINGECKO_DEMO_KEY),
 })
@@ -45,6 +47,7 @@ try {
   })
   await app.listen({ host: process.env.HOST || '127.0.0.1', port: Number(process.env.PORT || 4000) })
   stopQuotes = startCatalogQuotes(db, {
+    minutes: process.env.QUOTE_REFRESH_MINUTES,
     coinGeckoKey: process.env.COINGECKO_DEMO_KEY,
     onResult: (result) => app.log.info(result, 'Atualização de cotações públicas'),
   })

@@ -3,7 +3,16 @@ import { z } from 'zod'
 import { CatalogSourceError, json, type SourceContext } from './catalog-download.ts'
 import { usAnchors } from './catalog-equities.ts'
 import type { Query } from './db.ts'
-import { type MarketMark, normalizePrice, storeQuotes } from './market-cache.ts'
+import {
+  collectBatches,
+  type MarketMark,
+  normalizePrice,
+  type QuoteScope,
+  quoteFilter,
+  storeQuotes,
+} from './market-cache.ts'
+
+import { isoDate, isSession } from './sessions.ts'
 
 const exchanges: Record<string, string> = {
   NMS: 'XNAS',
@@ -43,6 +52,7 @@ export async function refreshEquityQuotes(
   ctx: SourceContext,
   region: 'US' | 'B3' = 'US',
   id?: string,
+  scope?: QuoteScope,
 ) {
   const brazil = region === 'B3'
   const listing = brazil
@@ -56,16 +66,13 @@ export async function refreshEquityQuotes(
     SELECT id,CASE WHEN market='BVMF' THEN ticker||'.SA'
       ELSE replace(identifiers->>'nasdaq','.','-') END AS symbol,market,kind FROM catalog_instruments
     WHERE ${listing} AND (status='ACTIVE' OR directory IS NOT NULL)
-      AND ${id ? sql`id=${id}` : sql`(status='ACTIVE' OR track_quotes)`}
-    ORDER BY id IN (${sql.join(
+      AND ${quoteFilter(scope, id)}
+    ORDER BY track_quotes DESC,id IN (${sql.join(
       usAnchors.map(({ id }) => sql`${id}`),
       sql`, `,
     )}) DESC, id
   `)
-  let updated = 0
-  for (let i = 0; i < instruments.length; i += batchSize) {
-    if (ctx.signal?.aborted) break
-    const batch = instruments.slice(i, i + batchSize)
+  return collectBatches(query, instruments, batchSize, ctx.signal, async (batch) => {
     const url = new URL(endpoint)
     url.search = new URLSearchParams({
       symbols: batch.map((item) => item.symbol).join(','),
@@ -107,9 +114,8 @@ export async function refreshEquityQuotes(
         brl: brazil ? price : null,
       })
     }
-    updated += await storeQuotes(query, [...marks.values()], ctx.now, 'Yahoo Finance · pregão regular')
-  }
-  return updated
+    return storeQuotes(query, [...marks.values()], ctx.now, 'Yahoo Finance · pregão regular')
+  })
 }
 
 const localClock = (timeZone: string) =>
@@ -120,6 +126,28 @@ const localClock = (timeZone: string) =>
   })
 const nyTime = localClock('America/New_York')
 const spTime = localClock('America/Sao_Paulo')
+
+const shortUs = new Set([
+  '2025-07-03',
+  '2025-11-28',
+  '2025-12-24',
+  '2026-11-27',
+  '2026-12-24',
+  '2027-11-26',
+])
+const ashes = new Set(['2025-03-05', '2026-02-18', '2027-02-10'])
+function hours(date: string, brazil: boolean) {
+  if (!isSession(date, brazil ? 'B3' : 'US')) return
+  if (!brazil) return { open: 570, close: shortUs.has(date) ? 780 : 960 }
+  const nyHour = nyTime.format(new Date(`${date}T18:00:00Z`)).slice(11, 13)
+  return { open: ashes.has(date) ? 780 : 600, close: nyHour === '13' ? 1080 : 1020 }
+}
+export function equityOpen(now: Date, brazil = false) {
+  const local = (brazil ? spTime : nyTime).format(now)
+  const session = hours(local.slice(0, 10), brazil)
+  const minutes = parseInt(local.slice(11, 13), 10) * 60 + parseInt(local.slice(14, 16), 10)
+  return !!session && minutes >= session.open && minutes < session.close
+}
 
 // O relógio de defasagem só corre na janela local de referência da bolsa.
 // Usamos datas civis locais para que o horário de verão não desloque a abertura.
@@ -133,10 +161,10 @@ export function isEquityQuoteStale(at: Date, now: Date, brazil = false) {
   if (end - start > 7 * day) return true
   let elapsed = 0
   for (let date = Math.floor(start / day) * day; date <= end; date += day) {
-    const weekday = new Date(date).getUTCDay()
-    if (weekday === 0 || weekday === 6) continue
-    const open = Math.max(start, date + (brazil ? 600 : 570) * minute)
-    const close = Math.min(end, date + (brazil ? 1020 : 960) * minute)
+    const session = hours(isoDate(date), brazil)
+    if (!session) continue
+    const open = Math.max(start, date + session.open * minute)
+    const close = Math.min(end, date + session.close * minute)
     elapsed += Math.max(0, close - open)
   }
   return elapsed > 120 * minute
